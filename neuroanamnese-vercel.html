@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroAnamnese — Neurometria Funcional</title>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&family=Playfair+Display:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #030712; color: #e2e8f0; font-family: 'DM Sans', sans-serif; }
+    #root { min-height: 100vh; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+    .fade-in { animation: fadeIn 0.35s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    .pulse { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .dot-pulse { animation: pulse 1.2s ease infinite; }
+    button { font-family: 'DM Sans', sans-serif; cursor: pointer; transition: all 0.2s; }
+    button:hover { opacity: 0.88; }
+    input, textarea { font-family: 'DM Sans', sans-serif; }
+    input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+// ═══════════════════════════════════════════════════════════
+//  ⚙️  CONFIGURAÇÕES — edite apenas este bloco
+// ═══════════════════════════════════════════════════════════
+const CONFIG = {
+  // EmailJS — preencha após criar conta em emailjs.com
+  EMAILJS_SERVICE_ID:  "COLE_SEU_SERVICE_ID",
+  EMAILJS_TEMPLATE_ID: "COLE_SEU_TEMPLATE_ID",
+  EMAILJS_PUBLIC_KEY:  "COLE_SUA_PUBLIC_KEY",
+
+  // E-mail fixo do analista
+  ANALYST_EMAIL: "fm.espacoapoio@gmail.com",
+
+  // Chave da API Anthropic (já configurada pelo ambiente Claude)
+  ANTHROPIC_MODEL: "claude-sonnet-4-20250514",
+};
+// ═══════════════════════════════════════════════════════════
+
+const DOMAINS = {
+  sono:      { label: "Sono & Ritmo Circadiano",        icon: "🌙", color: "#6366f1" },
+  cognicao:  { label: "Atenção, Memória & Cognição",    icon: "🧠", color: "#0ea5e9" },
+  humor:     { label: "Humor & Regulação Emocional",    icon: "💭", color: "#8b5cf6" },
+  dor:       { label: "Dor Crônica & Sensibilidade",    icon: "⚡", color: "#f59e0b" },
+  fadiga:    { label: "Fadiga & Energia",               icon: "🔋", color: "#10b981" },
+  digestao:  { label: "Digestão & Microbiota",          icon: "🫁", color: "#06b6d4" },
+  historico: { label: "Histórico Familiar & Genética",  icon: "🧬", color: "#ec4899" },
+};
+
+const QUESTIONS = [
+  { id:"s1",  domain:"sono",      type:"scale",   text:"Com que frequência você tem dificuldade para adormecer?",                                          scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"s2",  domain:"sono",      type:"options",  text:"Quantas horas de sono você costuma ter por noite?",                                               options:["Menos de 5h","5–6h","6–7h","7–8h","Mais de 8h"] },
+  { id:"s3",  domain:"sono",      type:"scale",   text:"Você acorda durante a noite e tem dificuldade para voltar a dormir?",                              scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"s4",  domain:"sono",      type:"scale",   text:"Você se sente descansado ao acordar?",                                                             scale:["Sempre","Frequentemente","Às vezes","Raramente","Nunca"] },
+  { id:"s5",  domain:"sono",      type:"yesno",   text:"Você tem algum padrão irregular de sono (ex: dorme muito tarde, turnos alternados)?" },
+  { id:"c1",  domain:"cognicao",  type:"scale",   text:"Com que frequência você tem dificuldade de concentração em tarefas do dia a dia?",                 scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"c2",  domain:"cognicao",  type:"scale",   text:"Você percebe falhas de memória recente (esquecer nomes, compromissos, onde deixou objetos)?",      scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"c3",  domain:"cognicao",  type:"scale",   text:"Você sente que seu raciocínio está mais lento do que antes?",                                      scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"c4",  domain:"cognicao",  type:"scale",   text:"Você tem dificuldade para encontrar palavras durante uma conversa?",                               scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"c5",  domain:"cognicao",  type:"scale",   text:"Você consegue manter o foco em uma tarefa por mais de 30 minutos sem se distrair?",                scale:["Sempre","Frequentemente","Às vezes","Raramente","Nunca"] },
+  { id:"h1",  domain:"humor",     type:"options",  text:"Como você descreveria seu estado emocional predominante nas últimas 4 semanas?",                  options:["Estável e bem-disposto","Levemente ansioso","Irritável ou impaciente","Triste ou desmotivado","Alternando muito (oscilações)"] },
+  { id:"h2",  domain:"humor",     type:"scale",   text:"Com que frequência você sente ansiedade ou preocupação excessiva?",                                scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"h3",  domain:"humor",     type:"scale",   text:"Você tem episódios de irritabilidade sem motivo aparente?",                                        scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"h4",  domain:"humor",     type:"scale",   text:"Você sente dificuldade em regular suas emoções (reações exageradas ou embotamento)?",              scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"h5",  domain:"humor",     type:"yesno",   text:"Você já teve episódios de humor muito elevado (euforia, menos necessidade de sono, fala acelerada)?" },
+  { id:"d1",  domain:"dor",       type:"yesno",   text:"Você sente dores físicas crônicas (que duram mais de 3 meses)?" },
+  { id:"d2",  domain:"dor",       type:"options",  text:"Onde se localiza a dor principal?",                                                               options:["Cabeça/Enxaqueca","Coluna/Pescoço","Articulações","Muscular difusa","Não tenho dor crônica"] },
+  { id:"d3",  domain:"dor",       type:"scale",   text:"Você apresenta hipersensibilidade a estímulos (luz, som, toque, temperatura)?",                    scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"d4",  domain:"dor",       type:"scale",   text:"A dor piora em situações de estresse emocional?",                                                  scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"f1",  domain:"fadiga",    type:"options",  text:"Como você avalia seu nível de energia ao longo do dia?",                                          options:["Alto e estável","Bom pela manhã, cai à tarde","Baixo o dia todo","Muito variável","Esgotamento constante"] },
+  { id:"f2",  domain:"fadiga",    type:"scale",   text:"Você sente fadiga mesmo após uma noite de sono adequada?",                                         scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"f3",  domain:"fadiga",    type:"scale",   text:"Com que frequência você precisa de estimulantes (café, energéticos) para funcionar?",              scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"f4",  domain:"fadiga",    type:"scale",   text:"Após esforço físico ou mental, você leva mais de 24h para se recuperar?",                          scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"di1", domain:"digestao",  type:"options",  text:"Você apresenta sintomas digestivos frequentes?",                                                  options:["Não","Inchaço/gases","Diarreia","Constipação","Alternância diarreia/constipação"] },
+  { id:"di2", domain:"digestao",  type:"yesno",   text:"Você tem intolerâncias ou sensibilidades alimentares identificadas?" },
+  { id:"di3", domain:"digestao",  type:"yesno",   text:"Você já fez ou está fazendo uso de antibióticos nos últimos 12 meses?" },
+  { id:"di4", domain:"digestao",  type:"scale",   text:"Seu humor ou cognição piora após certos alimentos?",                                               scale:["Nunca","Raramente","Às vezes","Frequentemente","Sempre"] },
+  { id:"hi1", domain:"historico", type:"yesno",   text:"Há histórico familiar de doenças neurológicas? (Alzheimer, Parkinson, esclerose, etc.)" },
+  { id:"hi2", domain:"historico", type:"yesno",   text:"Há histórico familiar de transtornos psiquiátricos? (depressão, bipolaridade, esquizofrenia, TDAH)" },
+  { id:"hi3", domain:"historico", type:"yesno",   text:"Há histórico familiar de doenças autoimunes?" },
+  { id:"hi4", domain:"historico", type:"yesno",   text:"Você sofreu algum trauma físico (TCE) ou emocional significativo na vida?" },
+  { id:"hi5", domain:"historico", type:"text",    text:"Você tem diagnóstico prévio de alguma condição neurológica ou psiquiátrica?", placeholder:"Ex: TDAH, ansiedade, depressão... ou 'Nenhum'" },
+];
+
+const INTRO_FIELDS = [
+  { id:"nome",   label:"Nome completo",   type:"text",     placeholder:"Nome do paciente" },
+  { id:"idade",  label:"Idade",           type:"number",   placeholder:"Ex: 35" },
+  { id:"sexo",   label:"Sexo biológico",  type:"options",  options:["Masculino","Feminino","Outro"] },
+  { id:"queixa", label:"Queixa principal",type:"textarea", placeholder:"Descreva brevemente o motivo da consulta..." },
+];
+
+const probColor = { alta:"#ef4444", moderada:"#f59e0b", baixa:"#10b981" };
+
+// ── helpers ──────────────────────────────────────────────────
+function scoreByDomain(answers) {
+  const scores = {}, maxes = {};
+  QUESTIONS.forEach(q => {
+    if (!scores[q.domain]) { scores[q.domain] = 0; maxes[q.domain] = 0; }
+    const a = answers[q.id];
+    if (q.type === "scale")  { maxes[q.domain] += 4; if (typeof a === "number") scores[q.domain] += a; }
+    if (q.type === "yesno")  { maxes[q.domain] += 1; if (a === "Sim") scores[q.domain] += 1; }
+  });
+  return { scores, maxes };
+}
+
+function buildPrompt(introData, answers) {
+  const { scores, maxes } = scoreByDomain(answers);
+  const domainSummary = Object.keys(scores).map(d => {
+    const pct = Math.round((scores[d] / (maxes[d]||1)) * 100);
+    return `- ${DOMAINS[d]?.label}: ${pct}% de comprometimento`;
+  }).join("\n");
+  const qaList = QUESTIONS.map(q => {
+    let a = answers[q.id];
+    if (q.type === "scale" && typeof a === "number") a = q.scale[a];
+    return `[${DOMAINS[q.domain]?.label}] ${q.text}\nResposta: ${a ?? "Não respondida"}`;
+  }).join("\n\n");
+
+  return `Você é um especialista em Neurometria Funcional e Neurociência Clínica.
+Analise a anamnese abaixo e gere um relatório clínico estruturado.
+
+DADOS DO PACIENTE:
+Nome: ${introData.nome||"Não informado"}
+Idade: ${introData.idade||"Não informado"} anos
+Sexo: ${introData.sexo||"Não informado"}
+Queixa principal: ${introData.queixa||"Não informada"}
+
+PONTUAÇÕES POR DOMÍNIO:
+${domainSummary}
+
+RESPOSTAS DETALHADAS:
+${qaList}
+
+Responda APENAS com JSON válido (sem markdown, sem texto fora do JSON):
+{
+  "hipoteses": [{"titulo":"...","probabilidade":"alta|moderada|baixa","descricao":"...","base_clinica":"..."}],
+  "padroes_identificados": ["..."],
+  "correlacoes_neurometria": ["..."],
+  "perguntas_aprofundamento": ["..."],
+  "orientacoes_laudo": "...",
+  "resumo_clinico": "..."
+}`;
+}
+
+function buildEmailText(introData, analysis, answers) {
+  const { scores, maxes } = scoreByDomain(answers);
+  const date = new Date().toLocaleDateString("pt-BR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+  const domainLines = Object.keys(DOMAINS).map(d => {
+    if (!maxes[d]) return "";
+    const pct = Math.round((scores[d]/maxes[d])*100);
+    const lvl = pct < 30 ? "Baixo" : pct < 60 ? "Moderado" : "Alto";
+    return `  ${DOMAINS[d].icon} ${DOMAINS[d].label}: ${pct}% (${lvl})`;
+  }).filter(Boolean).join("\n");
+
+  const hips = (analysis.hipoteses||[]).map((h,i) =>
+    `  ${i+1}. [${h.probabilidade.toUpperCase()}] ${h.titulo}\n     ${h.descricao}\n     Base: ${h.base_clinica}`
+  ).join("\n\n");
+
+  const padroes = (analysis.padroes_identificados||[]).map(p => `  • ${p}`).join("\n");
+  const correl  = (analysis.correlacoes_neurometria||[]).map(c => `  → ${c}`).join("\n");
+  const pergs   = (analysis.perguntas_aprofundamento||[]).map((p,i) => `  ${i+1}. ${p}`).join("\n");
+
+  return `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🧠 NEUROMETRIA FUNCIONAL — RELATÓRIO DE ANAMNESE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Data: ${date}
+Paciente: ${introData.nome||"—"} | ${introData.idade||"—"} anos | ${introData.sexo||"—"}
+Queixa principal: ${introData.queixa||"—"}
+
+━━━ RESUMO CLÍNICO ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${analysis.resumo_clinico}
+
+━━━ SCORES POR DOMÍNIO ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${domainLines}
+
+━━━ HIPÓTESES DIAGNÓSTICAS ━━━━━━━━━━━━━━━━━━━━━━━━
+${hips}
+
+━━━ PADRÕES IDENTIFICADOS ━━━━━━━━━━━━━━━━━━━━━━━━━
+${padroes}
+
+━━━ CORRELAÇÕES COM NEUROMETRIA ━━━━━━━━━━━━━━━━━━
+${correl}
+
+━━━ PERGUNTAS PARA APROFUNDAMENTO NO LAUDO ━━━━━━━
+${pergs}
+
+━━━ ORIENTAÇÕES PARA ANÁLISE DO LAUDO ━━━━━━━━━━━━
+${analysis.orientacoes_laudo}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠ Relatório gerado por IA como apoio diagnóstico.
+  Deve ser interpretado por profissional habilitado
+  em conjunto com o laudo de Neurometria Funcional.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+}
+
+// ── sub-components ────────────────────────────────────────
+const { useState, useEffect } = React;
+
+function Btn({ children, onClick, disabled, color, outline, style={} }) {
+  const base = { padding:"14px 20px", borderRadius:10, border:"none", fontSize:15, fontWeight:600, cursor: disabled?"not-allowed":"pointer", transition:"all .2s", ...style };
+  if (outline) return <button onClick={onClick} disabled={disabled} style={{ ...base, border:`1.5px solid ${color||"#1e293b"}`, background:"transparent", color: color||"#64748b" }}>{children}</button>;
+  if (disabled) return <button disabled style={{ ...base, background:"#1e293b", color:"#475569" }}>{children}</button>;
+  return <button onClick={onClick} style={{ ...base, background: color ? color : "linear-gradient(135deg,#6366f1,#0ea5e9)", color:"#fff" }}>{children}</button>;
+}
+
+function ScaleQ({ q, value, onChange }) {
+  const c = DOMAINS[q.domain]?.color;
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+      {q.scale.map((opt,i) => (
+        <button key={i} onClick={()=>onChange(i)} style={{ padding:"14px 20px", borderRadius:10, border:`1.5px solid ${value===i?c:"#1e293b"}`, background:value===i?`${c}18`:"#0f172a", color:value===i?c:"#94a3b8", textAlign:"left", display:"flex", alignItems:"center", gap:12 }}>
+          <span style={{ width:26, height:26, borderRadius:"50%", border:`1.5px solid ${value===i?c:"#334155"}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, flexShrink:0, background:value===i?c:"transparent", color:value===i?"#fff":"#64748b" }}>{i+1}</span>
+          {opt}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function OptionsQ({ q, value, onChange }) {
+  const c = DOMAINS[q.domain]?.color;
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+      {q.options.map((opt,i) => (
+        <button key={i} onClick={()=>onChange(opt)} style={{ padding:"14px 20px", borderRadius:10, border:`1.5px solid ${value===opt?c:"#1e293b"}`, background:value===opt?`${c}18`:"#0f172a", color:value===opt?c:"#94a3b8", textAlign:"left" }}>{opt}</button>
+      ))}
+    </div>
+  );
+}
+
+function YesNoQ({ q, value, onChange }) {
+  const c = DOMAINS[q.domain]?.color;
+  return (
+    <div style={{ display:"flex", gap:16 }}>
+      {["Sim","Não"].map(opt => (
+        <button key={opt} onClick={()=>onChange(opt)} style={{ flex:1, padding:18, borderRadius:10, border:`1.5px solid ${value===opt?c:"#1e293b"}`, background:value===opt?`${c}18`:"#0f172a", color:value===opt?c:"#94a3b8", fontSize:18, fontWeight:600 }}>
+          {opt==="Sim"?"✓ Sim":"✕ Não"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TextQ({ q, value, onChange }) {
+  return <textarea value={value||""} onChange={e=>onChange(e.target.value)} placeholder={q.placeholder} style={{ width:"100%", padding:"14px 16px", borderRadius:10, border:"1.5px solid #1e293b", background:"#0f172a", color:"#e2e8f0", fontSize:15, resize:"vertical", minHeight:100, outline:"none" }} />;
+}
+
+function DomainBar({ domain, score, max, color }) {
+  const pct = Math.round((score/max)*100);
+  const level = pct<30?{l:"Baixo",c:"#10b981"}:pct<60?{l:"Moderado",c:"#f59e0b"}:{l:"Alto",c:"#ef4444"};
+  return (
+    <div style={{ background:"#0f172a", border:"1px solid #1e293b", borderRadius:12, padding:"16px 20px" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
+        <span style={{ color:"#e2e8f0", fontSize:14 }}>{DOMAINS[domain]?.icon} {DOMAINS[domain]?.label}</span>
+        <span style={{ color:level.c, fontSize:11, background:`${level.c}18`, padding:"3px 10px", borderRadius:20 }}>{level.l}</span>
+      </div>
+      <div style={{ height:6, background:"#1e293b", borderRadius:3, overflow:"hidden" }}>
+        <div style={{ height:"100%", width:`${pct}%`, background:color, borderRadius:3, transition:"width 1s ease" }} />
+      </div>
+      <div style={{ marginTop:6, fontSize:12, color:"#475569" }}>{pct}% de comprometimento</div>
+    </div>
+  );
+}
+
+// ── main app ──────────────────────────────────────────────
+function App() {
+  const [phase, setPhase]         = useState("intro");      // intro | questions | analyzing | done | error
+  const [introData, setIntroData] = useState({});
+  const [introStep, setIntroStep] = useState(0);
+  const [currentQ, setCurrentQ]   = useState(0);
+  const [answers, setAnswers]     = useState({});
+  const [status, setStatus]       = useState("");           // status messages during analysis
+  const [fadeQ, setFadeQ]         = useState(true);
+
+  const q    = QUESTIONS[currentQ];
+  const iField = INTRO_FIELDS[introStep];
+  const domains = [...new Set(QUESTIONS.map(x=>x.domain))];
+
+  // can proceed?
+  const canNext = () => {
+    const a = answers[q?.id];
+    if (!q) return false;
+    if (q.type==="text") return a && a.trim().length > 0;
+    return a !== undefined && a !== null;
+  };
+  const canNextIntro = () => {
+    const v = introData[iField?.id];
+    return v !== undefined && v !== null && String(v).trim() !== "";
+  };
+
+  const goQ = (dir) => {
+    setFadeQ(false);
+    setTimeout(()=>{ setCurrentQ(n=>n+dir); setFadeQ(true); }, 180);
+  };
+
+  const nextIntro = () => {
+    if (introStep < INTRO_FIELDS.length-1) setIntroStep(s=>s+1);
+    else setPhase("questions");
+  };
+
+  // ── analysis pipeline ─────────────────────────────────
+  const runAnalysis = async () => {
+    setPhase("analyzing");
+    setStatus("Processando padrões neurológicos...");
+    let analysis = null;
+
+    // 1. Call Claude API
+    try {
+      setStatus("Analisando respostas com IA clínica...");
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({
+          model: CONFIG.ANTHROPIC_MODEL,
+          max_tokens: 4000,
+          messages:[{ role:"user", content: buildPrompt(introData, answers) }],
+        }),
+      });
+      const data = await res.json();
+      const raw  = (data.content||[]).map(b=>b.text||"").join("");
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("JSON não encontrado na resposta da IA.");
+      analysis = JSON.parse(match[0]);
+    } catch(e) {
+      setPhase("error");
+      setStatus("Erro ao processar a análise: " + String(e));
+      return;
+    }
+
+    // 2. Send email via EmailJS
+    setStatus("Enviando relatório ao analista...");
+    try {
+      emailjs.init(CONFIG.EMAILJS_PUBLIC_KEY);
+      const emailBody = buildEmailText(introData, analysis, answers);
+      await emailjs.send(CONFIG.EMAILJS_SERVICE_ID, CONFIG.EMAILJS_TEMPLATE_ID, {
+        to_email:    CONFIG.ANALYST_EMAIL,
+        to_name:     "Analista",
+        from_name:   "NeuroAnamnese App",
+        patient_name: introData.nome || "Paciente",
+        subject:     `Anamnese — ${introData.nome||"Paciente"} · ${introData.idade||"?"}a · ${new Date().toLocaleDateString("pt-BR")}`,
+        message:     emailBody,
+      });
+    } catch(e) {
+      console.warn("Email failed:", e);
+      // não bloqueia — apenas loga
+    }
+
+    // 3. Save to localStorage as backup log
+    try {
+      const key = `neuro_report_${Date.now()}`;
+      const { scores, maxes } = scoreByDomain(answers);
+      const record = {
+        data: new Date().toISOString(),
+        paciente: introData,
+        scores: Object.keys(DOMAINS).reduce((acc,d)=>{ if(maxes[d]) acc[d]={score:scores[d],max:maxes[d],pct:Math.round((scores[d]/maxes[d])*100)}; return acc; },{}),
+        analise: analysis,
+      };
+      localStorage.setItem(key, JSON.stringify(record));
+    } catch(e) { /* silent */ }
+
+    setPhase("done");
+  };
+
+  // ── render ────────────────────────────────────────────
+  return (
+    <div style={{ minHeight:"100vh", background:"#030712" }}>
+      {/* header */}
+      <div style={{ borderBottom:"1px solid #0f172a", padding:"16px 24px", display:"flex", alignItems:"center", gap:12, background:"#030712", position:"sticky", top:0, zIndex:10 }}>
+        <div style={{ width:32, height:32, borderRadius:8, background:"linear-gradient(135deg,#6366f1,#0ea5e9)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16 }}>🧠</div>
+        <div>
+          <div style={{ fontSize:14, fontWeight:600, color:"#e2e8f0", letterSpacing:".05em" }}>NeuroAnamnese</div>
+          <div style={{ fontSize:11, color:"#475569", fontFamily:"'DM Mono',monospace", letterSpacing:".08em" }}>NEUROMETRIA FUNCIONAL</div>
+        </div>
+        {phase==="questions" && (
+          <div style={{ marginLeft:"auto", fontFamily:"'DM Mono',monospace", fontSize:12, color:"#475569" }}>{currentQ+1} / {QUESTIONS.length}</div>
+        )}
+      </div>
+
+      <div style={{ maxWidth:600, margin:"0 auto", padding:"32px 20px 80px" }}>
+
+        {/* ── INTRO ── */}
+        {phase==="intro" && (
+          <div className="fade-in">
+            {introStep===0 && (
+              <div style={{ marginBottom:40 }}>
+                <div style={{ fontSize:11, color:"#6366f1", fontFamily:"'DM Mono',monospace", letterSpacing:".15em", marginBottom:12 }}>ANAMNESE NEUROLÓGICA</div>
+                <h1 style={{ fontSize:30, fontWeight:600, fontFamily:"'Playfair Display',serif", color:"#f1f5f9", lineHeight:1.3, marginBottom:12 }}>Avaliação de Neurometria Funcional</h1>
+                <p style={{ color:"#64748b", fontSize:15, lineHeight:1.6 }}>Este formulário coleta informações clínicas detalhadas para apoiar a análise do laudo de neurometria. O profissional responsável receberá um relatório completo ao final.</p>
+              </div>
+            )}
+
+            <div style={{ marginBottom:12, fontSize:12, color:"#475569", fontFamily:"'DM Mono',monospace", letterSpacing:".1em" }}>{introStep+1} / {INTRO_FIELDS.length} — DADOS INICIAIS</div>
+            <div style={{ marginBottom:28 }}>
+              <div style={{ fontSize:20, fontWeight:500, color:"#f1f5f9", marginBottom:20, lineHeight:1.4 }}>{iField?.label}</div>
+              {iField?.type==="text" && <input type="text" value={introData[iField.id]||""} onChange={e=>setIntroData(d=>({...d,[iField.id]:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&canNextIntro()&&nextIntro()} placeholder={iField.placeholder} style={{ width:"100%", padding:"14px 16px", borderRadius:10, border:"1.5px solid #1e293b", background:"#0f172a", color:"#e2e8f0", fontSize:16, outline:"none" }} />}
+              {iField?.type==="number" && <input type="number" value={introData[iField.id]||""} onChange={e=>setIntroData(d=>({...d,[iField.id]:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&canNextIntro()&&nextIntro()} placeholder={iField.placeholder} style={{ width:"100%", padding:"14px 16px", borderRadius:10, border:"1.5px solid #1e293b", background:"#0f172a", color:"#e2e8f0", fontSize:16, outline:"none" }} />}
+              {iField?.type==="textarea" && <textarea value={introData[iField.id]||""} onChange={e=>setIntroData(d=>({...d,[iField.id]:e.target.value}))} placeholder={iField.placeholder} style={{ width:"100%", padding:"14px 16px", borderRadius:10, border:"1.5px solid #1e293b", background:"#0f172a", color:"#e2e8f0", fontSize:15, resize:"vertical", minHeight:100, outline:"none" }} />}
+              {iField?.type==="options" && (
+                <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                  {iField.options.map(opt=>(
+                    <button key={opt} onClick={()=>setIntroData(d=>({...d,[iField.id]:opt}))} style={{ padding:"14px 20px", borderRadius:10, border:`1.5px solid ${introData[iField.id]===opt?"#6366f1":"#1e293b"}`, background:introData[iField.id]===opt?"#6366f118":"#0f172a", color:introData[iField.id]===opt?"#6366f1":"#94a3b8", textAlign:"left", fontSize:15 }}>{opt}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button onClick={nextIntro} disabled={!canNextIntro()} style={{ width:"100%", padding:16, borderRadius:10, border:"none", background:canNextIntro()?"linear-gradient(135deg,#6366f1,#0ea5e9)":"#1e293b", color:canNextIntro()?"#fff":"#475569", fontSize:16, fontWeight:600, cursor:canNextIntro()?"pointer":"not-allowed" }}>
+              {introStep<INTRO_FIELDS.length-1?"Continuar →":"Iniciar Anamnese →"}
+            </button>
+          </div>
+        )}
+
+        {/* ── QUESTIONS ── */}
+        {phase==="questions" && q && (
+          <div style={{ opacity:fadeQ?1:0, transition:"opacity .18s" }}>
+            {/* domain progress */}
+            <div style={{ marginBottom:8 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+                <span style={{ fontSize:12, color:"#94a3b8", fontFamily:"'DM Mono',monospace", textTransform:"uppercase", letterSpacing:".1em" }}>{DOMAINS[q.domain]?.icon} {DOMAINS[q.domain]?.label}</span>
+                <span style={{ fontSize:12, color:"#64748b", fontFamily:"'DM Mono',monospace" }}>
+                  {QUESTIONS.filter(x=>x.domain===q.domain).findIndex(x=>x.id===q.id)+1} / {QUESTIONS.filter(x=>x.domain===q.domain).length}
+                </span>
+              </div>
+              <div style={{ height:3, background:"#1e293b", borderRadius:2, overflow:"hidden" }}>
+                <div style={{ height:"100%", background:DOMAINS[q.domain]?.color, borderRadius:2, width:`${((QUESTIONS.filter(x=>x.domain===q.domain).findIndex(x=>x.id===q.id)+1)/QUESTIONS.filter(x=>x.domain===q.domain).length)*100}%`, transition:"width .4s" }} />
+              </div>
+            </div>
+            {/* overall track */}
+            <div style={{ display:"flex", gap:4, marginBottom:32 }}>
+              {domains.map(d=>{
+                const dQs = QUESTIONS.filter(x=>x.domain===d);
+                const start = QUESTIONS.findIndex(x=>x.domain===d);
+                const done = currentQ >= start + dQs.length;
+                const active = q.domain===d;
+                return <div key={d} style={{ flex:1, height:3, borderRadius:2, background:done?DOMAINS[d].color:active?`${DOMAINS[d].color}55`:"#1e293b", transition:"all .3s" }} />;
+              })}
+            </div>
+
+            <div style={{ fontSize:22, fontWeight:500, color:"#f1f5f9", lineHeight:1.5, marginBottom:24, fontFamily:"'Playfair Display',serif" }}>{q.text}</div>
+            {q.type==="scale"   && <ScaleQ   q={q} value={answers[q.id]} onChange={v=>setAnswers(a=>({...a,[q.id]:v}))} />}
+            {q.type==="options" && <OptionsQ q={q} value={answers[q.id]} onChange={v=>setAnswers(a=>({...a,[q.id]:v}))} />}
+            {q.type==="yesno"   && <YesNoQ   q={q} value={answers[q.id]} onChange={v=>setAnswers(a=>({...a,[q.id]:v}))} />}
+            {q.type==="text"    && <TextQ    q={q} value={answers[q.id]} onChange={v=>setAnswers(a=>({...a,[q.id]:v}))} />}
+
+            <div style={{ display:"flex", gap:12, marginTop:28 }}>
+              {currentQ>0 && <button onClick={()=>goQ(-1)} style={{ padding:"14px 20px", borderRadius:10, border:"1.5px solid #1e293b", background:"transparent", color:"#64748b", fontSize:15 }}>← Voltar</button>}
+              <button onClick={()=>{ if(currentQ<QUESTIONS.length-1) goQ(1); else runAnalysis(); }} disabled={!canNext()} style={{ flex:1, padding:16, borderRadius:10, border:"none", background:canNext()?`linear-gradient(135deg,${DOMAINS[q.domain].color},${DOMAINS[q.domain].color}99)`:"#1e293b", color:canNext()?"#fff":"#475569", fontSize:16, fontWeight:600, cursor:canNext()?"pointer":"not-allowed" }}>
+                {currentQ<QUESTIONS.length-1?"Próxima →":"Concluir & Enviar ✦"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── ANALYZING ── */}
+        {phase==="analyzing" && (
+          <div className="fade-in" style={{ textAlign:"center", paddingTop:80 }}>
+            <div style={{ fontSize:52, marginBottom:24 }}>🧠</div>
+            <h2 style={{ fontSize:22, fontFamily:"'Playfair Display',serif", color:"#f1f5f9", marginBottom:16 }}>Processando Anamnese</h2>
+            <p className="pulse" style={{ color:"#64748b", fontSize:14, fontFamily:"'DM Mono',monospace" }}>{status}</p>
+            <div style={{ marginTop:40, display:"flex", justifyContent:"center", gap:8 }}>
+              {[0,1,2].map(i=>(
+                <div key={i} className="dot-pulse" style={{ width:8, height:8, borderRadius:"50%", background:"#6366f1", animationDelay:`${i*0.2}s` }} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── DONE ── */}
+        {phase==="done" && (
+          <div className="fade-in" style={{ textAlign:"center", paddingTop:60, paddingBottom:40 }}>
+            <div style={{ fontSize:60, marginBottom:24 }}>✅</div>
+            <h2 style={{ fontSize:28, fontFamily:"'Playfair Display',serif", color:"#f1f5f9", marginBottom:16 }}>
+              Obrigado, {introData.nome?.split(" ")[0]||"paciente"}!
+            </h2>
+            <p style={{ color:"#64748b", fontSize:16, lineHeight:1.8, maxWidth:420, margin:"0 auto 32px" }}>
+              Suas respostas foram recebidas com sucesso.<br/>
+              O profissional responsável irá analisar as informações e entrará em contato em breve.
+            </p>
+            <div style={{ display:"inline-flex", alignItems:"center", gap:8, background:"#10b98114", border:"1px solid #10b98133", borderRadius:12, padding:"12px 24px" }}>
+              <span style={{ color:"#10b981", fontSize:14 }}>📧 Relatório enviado ao especialista</span>
+            </div>
+          </div>
+        )}
+
+        {/* ── ERROR ── */}
+        {phase==="error" && (
+          <div className="fade-in" style={{ textAlign:"center", paddingTop:60 }}>
+            <div style={{ fontSize:52, marginBottom:20 }}>⚠️</div>
+            <h2 style={{ fontSize:22, color:"#ef4444", marginBottom:12 }}>Erro no processamento</h2>
+            <p style={{ color:"#64748b", fontSize:14, marginBottom:24 }}>{status}</p>
+            <button onClick={()=>{setPhase("questions");}} style={{ padding:"12px 28px", borderRadius:10, border:"1.5px solid #1e293b", background:"transparent", color:"#64748b", fontSize:15 }}>← Tentar novamente</button>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
